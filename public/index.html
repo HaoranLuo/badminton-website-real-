@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>羽毛球社团</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- 导航栏 -->
+    <nav class="navbar">
+        <div class="container">
+            <div class="nav-brand">
+                <span class="logo">🏸</span>
+                <span class="brand-text">羽毛球社团</span>
+            </div>
+            <ul class="nav-menu" id="navMenu">
+                <li><a href="#home">首页</a></li>
+                <li><a href="#about">关于我们</a></li>
+                <li><a href="#activities">活动</a></li>
+                <li><a href="#gallery">精彩瞬间</a></li>
+                <li><a href="#members">成员</a></li>
+                <li><a href="#dashboard">社务公示</a></li>
+                <li><a href="#contact">联系我们</a></li>
+            </ul>
+            <div class="hamburger" id="hamburger">
+                <span></span><span></span><span></span>
+            </div>
+            <div class="user-status" id="userStatus">
+                <button class="btn-login" onclick="showLoginModal()">登录</button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 首页横幅 -->
+    <section id="home" class="hero">
+        <div class="hero-content">
+            <h1 class="hero-title">挥洒青春，羽你同行</h1>
+            <p class="hero-subtitle">加入我们，一起享受羽毛球的乐趣</p>
+            <a href="#contact" class="cta-button">立即加入</a>
+        </div>
+        <div class="hero-overlay"></div>
+    </section>
+
+    <!-- 关于我们 -->
+    <section id="about" class="section">
+        <div class="container">
+            <h2 class="section-title">关于我们</h2>
+            <div class="about-content">
+                <div class="about-text">
+                    <p>羽毛球社团是一个充满活力和激情的运动团体，致力于推广羽毛球运动，为所有热爱羽毛球的同学提供一个交流、学习和竞技的平台。</p>
+                    <p>我们定期组织训练、比赛和社交活动，无论你是初学者还是经验丰富的选手，都能在这里找到属于自己的位置。</p>
+                    <div class="features">
+                        <div class="feature-card">
+                            <div class="feature-icon">🎯</div>
+                            <h3>专业指导</h3>
+                            <p>经验丰富的教练指导</p>
+                        </div>
+                        <div class="feature-card">
+                            <div class="feature-icon">🏆</div>
+                            <h3>竞技比赛</h3>
+                            <p>定期举办各类比赛</p>
+                        </div>
+                        <div class="feature-card">
+                            <div class="feature-icon">👥</div>
+                            <h3>友好氛围</h3>
+                            <p>温馨和谐的社团环境</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 活动 -->
+    <section id="activities" class="section section-alt">
+        <div class="container">
+            <h2 class="section-title">活动安排</h2>
+            <div class="activities-grid" id="activitiesGrid">
+                <div class="loading">加载中...</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 成员展示 -->
+    <section id="members" class="section">
+        <div class="container">
+            <h2 class="section-title">核心成员</h2>
+            <div class="members-grid" id="membersGrid">
+                <div class="member-card">
+                    <div class="member-avatar">👨‍🏫</div>
+                    <h3>张教练</h3>
+                    <p class="member-role">主教练</p>
+                    <p class="member-desc">10年教学经验，专业羽毛球教练</p>
+                </div>
+                <div class="member-card">
+                    <div class="member-avatar">👨‍💼</div>
+                    <h3>社长</h3>
+                    <p class="member-role">社长</p>
+                    <p class="member-desc">组织协调社团各项活动</p>
+                </div>
+                <div class="member-card">
+                    <div class="member-avatar">👩‍💼</div>
+                    <h3>副社长</h3>
+                    <p class="member-role">副社长</p>
+                    <p class="member-desc">负责训练和比赛安排</p>
+                </div>
+                <div class="member-card">
+                    <div class="member-avatar">👨‍🎨</div>
+                    <h3>宣传部长</h3>
+                    <p class="member-role">宣传部长</p>
+                    <p class="member-desc">负责社团宣传和活动推广</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 精彩瞬间 -->
+    <section id="gallery" class="section section-alt">
+        <div class="container">
+            <h2 class="section-title">精彩瞬间</h2>
+            <div class="gallery-grid">
+                <div class="gallery-item" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 250px; border-radius: 15px; display: flex; align-items: center; justify-content: center; color: white; font-size: 3rem;">
+                    🏸
+                </div>
+                <div class="gallery-item" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); min-height: 250px; border-radius: 15px; display: flex; align-items: center; justify-content: center; color: white; font-size: 3rem;">
+                    🏆
+                </div>
+                <div class="gallery-item" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); min-height: 250px; border-radius: 15px; display: flex; align-items: center; justify-content: center; color: white; font-size: 3rem;">
+                    🎉
+                </div>
+                <div class="gallery-item" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); min-height: 250px; border-radius: 15px; display: flex; align-items: center; justify-content: center; color: white; font-size: 3rem;">
+                    👥
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 社务公示 -->
+    <section id="dashboard" class="section">
+        <div class="container">
+            <h2 class="section-title">社务公示</h2>
+            <div class="dashboard-content">
+                <div class="dashboard-card">
+                    <h3>💰 财务公示</h3>
+                    <div class="finance-summary" id="financeSummary">
+                        <div class="loading">加载中...</div>
+                    </div>
+                    <div class="finance-list" id="financeList">
+                        <div class="loading">加载中...</div>
+                    </div>
+                </div>
+                <div class="dashboard-card">
+                    <h3>📦 物资管理</h3>
+                    <div class="inventory-list" id="inventoryList">
+                        <div class="loading">加载中...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 联系我们 -->
+    <section id="contact" class="section section-alt">
+        <div class="container">
+            <h2 class="section-title">加入我们</h2>
+            <div class="contact-content">
+                <div class="contact-info">
+                    <h3>联系方式</h3>
+                    <div class="contact-item">
+                        <span class="contact-icon">📧</span>
+                        <span>邮箱：badminton@example.com</span>
+                    </div>
+                    <div class="contact-item">
+                        <span class="contact-icon">📱</span>
+                        <span>微信：badminton_club</span>
+                    </div>
+                    <div class="contact-item">
+                        <span class="contact-icon">📍</span>
+                        <span>地址：体育馆羽毛球场</span>
+                    </div>
+                    <div class="contact-item">
+                        <span class="contact-icon">⏰</span>
+                        <span>活动时间：每周二、四 19:00-21:00</span>
+                    </div>
+                </div>
+                <form class="contact-form" id="joinForm">
+                    <h3>入社申请表</h3>
+                    <div class="form-group">
+                        <label for="joinName">姓名 <span style="color:#f44336;">*</span></label>
+                        <input type="text" id="joinName" placeholder="请输入您的姓名" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="joinStudentId">学号 <span style="color:#f44336;">*</span></label>
+                        <input type="text" id="joinStudentId" placeholder="请输入您的学号" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="joinEmail">邮箱 <span style="color:#f44336;">*</span></label>
+                        <input type="email" id="joinEmail" placeholder="请输入您的邮箱" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="joinPhone">电话 <span style="color:#f44336;">*</span></label>
+                        <input type="tel" id="joinPhone" placeholder="请输入您的电话" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="joinMessage">留言</label>
+                        <textarea id="joinMessage" rows="4" placeholder="告诉我们您的需求..."></textarea>
+                    </div>
+                    <div id="joinFormMsg"></div>
+                    <button type="submit" class="submit-button">提交申请</button>
+                </form>
+            </div>
+        </div>
+    </section>
+
+    <!-- 页脚 -->
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2024 羽毛球社团. 保留所有权利.</p>
+            <p class="footer-links">
+                <a href="#home">首页</a> |
+                <a href="#about">关于我们</a> |
+                <a href="#activities">活动</a> |
+                <a href="#contact">联系我们</a>
+            </p>
+        </div>
+    </footer>
+
+    <!-- 登录/注册 Modal -->
+    <div class="modal" id="authModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeAuthModal()">&times;</span>
+            <h2 id="authModalTitle">登录</h2>
+            <form id="authForm">
+                <div id="authFormMsg"></div>
+                <div class="form-group">
+                    <label for="authStudentId">学号</label>
+                    <input type="text" id="authStudentId" placeholder="请输入学号" required>
+                </div>
+                <div class="form-group">
+                    <label for="authPassword">密码</label>
+                    <input type="password" id="authPassword" placeholder="请输入密码" required>
+                </div>
+                <div class="form-group" id="registerFields" style="display:none;">
+                    <label for="authName">姓名</label>
+                    <input type="text" id="authName" placeholder="请输入姓名">
+                </div>
+                <div class="form-group" id="registerFieldsEmail" style="display:none;">
+                    <label for="authEmail">邮箱</label>
+                    <input type="email" id="authEmail" placeholder="请输入邮箱">
+                </div>
+                <div class="form-group" id="registerFieldsPhone" style="display:none;">
+                    <label for="authPhone">电话</label>
+                    <input type="tel" id="authPhone" placeholder="请输入电话">
+                </div>
+                <button type="submit" class="submit-button" id="authSubmitBtn">登录</button>
+            </form>
+            <div class="auth-switch">
+                <span id="authSwitchText">还没有账号？</span>
+                <a id="authSwitchLink" onclick="toggleAuthMode()">立即注册</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 签到领票 Modal -->
+    <div class="modal" id="checkinModal">
+        <div class="modal-content checkin-modal-content">
+            <span class="modal-close" onclick="closeCheckinModal()">&times;</span>
+            <h2>📋 签到领票</h2>
+            <div id="checkinModalBody"></div>
+        </div>
+    </div>
+
+    <!-- 比赛报名 Modal -->
+    <div class="modal" id="competitionModal">
+        <div class="modal-content checkin-modal-content">
+            <span class="modal-close" onclick="closeCompetitionModal()">&times;</span>
+            <h2>📝 比赛报名</h2>
+            <div id="competitionModalBody"></div>
+        </div>
+    </div>
+
+    <script src="api.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
