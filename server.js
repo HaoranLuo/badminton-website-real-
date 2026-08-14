@@ -21,7 +21,25 @@ if (!fs.existsSync(tempDir)) {
 
 // 中间件
 app.use(express.json());
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' https://unpkg.com 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'");
+    next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
+
+// 安全与防滥用：全局基础限流 (每个 IP 15分钟内最多 1000 次请求)
+const rateLimit = require('express-rate-limit');
+const globalLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 1000,
+    message: { error: '请求过于频繁，请稍后再试' }
+});
+app.use('/api/', globalLimiter);
 
 // 路由
 app.use('/api/auth', require('./routes/auth'));
@@ -33,6 +51,14 @@ app.use('/api/inventory', require('./routes/inventory'));
 app.use('/api/members', require('./routes/members'));
 app.use('/api/stats', require('./routes/stats'));
 app.use('/api/checkin', require('./routes/checkin'));
+app.get('/health', (req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
+
+app.use('/api', (err, req, res, next) => {
+    console.error('API error:', err.message);
+    if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: '上传文件过大' });
+    if (err.message && err.message.includes('只支持')) return res.status(400).json({ error: err.message });
+    res.status(500).json({ error: '服务器暂时无法处理请求' });
+});
 
 // SPA fallback - 所有非 API 请求返回 index.html
 app.get('*', (req, res) => {

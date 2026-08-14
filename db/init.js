@@ -1,123 +1,29 @@
-// 数据库初始化 - 建表 + 种子数据 (使用 sql.js，纯 JS 无需编译)
+// 数据库初始化 - 迁移至 better-sqlite3 (高性能原生支持)
 
-const initSqlJs = require('sql.js');
+const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
 
 const DB_PATH = path.join(__dirname, 'database.sqlite');
+let db;
 
-let db;       // sql.js Database 实例
-let wrapper;  // 兼容 better-sqlite3 API 的包装器
-
-// 将 sql.js 包装成类似 better-sqlite3 的同步 API
-class DbWrapper {
-    constructor(sqlDb) {
-        this.sqlDb = sqlDb;
-    }
-
-    // 执行多条 SQL（用于 DDL），sql.js run() 只执行一条，必须用 exec()
-    exec(sql) {
-        this.sqlDb.exec(sql);
-        saveDbFile();
-    }
-
-    prepare(sql) {
-        const self = this;
-        return {
-            all: function (...params) {
-                try {
-                    const stmt = self.sqlDb.prepare(sql);
-                    if (params.length) stmt.bind(params);
-                    const results = [];
-                    while (stmt.step()) {
-                        results.push(stmt.getAsObject());
-                    }
-                    stmt.free();
-                    return results;
-                } catch (e) {
-                    console.error('SQL error:', sql.substring(0, 100), e.message);
-                    return [];
-                }
-            },
-            get: function (...params) {
-                try {
-                    const stmt = self.sqlDb.prepare(sql);
-                    if (params.length) stmt.bind(params);
-                    const result = stmt.step() ? stmt.getAsObject() : undefined;
-                    stmt.free();
-                    return result;
-                } catch (e) {
-                    console.error('SQL error:', sql.substring(0, 100), e.message);
-                    return undefined;
-                }
-            },
-            run: function (...params) {
-                try {
-                    // sql.js db.run() 不支持参数绑定，必须用 prepare/bind/step
-                    const stmt = self.sqlDb.prepare(sql);
-                    if (params.length) stmt.bind(params);
-                    stmt.step();
-                    // 在 stmt.free() 之前获取 last_insert_rowid
-                    let lastInsertRowid = 0;
-                    try {
-                        const idStmt = self.sqlDb.prepare('SELECT last_insert_rowid()');
-                        if (idStmt.step()) {
-                            const obj = idStmt.getAsObject();
-                            lastInsertRowid = obj['last_insert_rowid()'] || 0;
-                        }
-                        idStmt.free();
-                    } catch (e) { /* 非 INSERT 语句 */ }
-                    stmt.free();
-                    saveDbFile();
-                    return { lastInsertRowid, changes: self.sqlDb.getRowsModified() };
-                } catch (e) {
-                    console.error('SQL error:', sql.substring(0, 100), e.message);
-                    throw e;
-                }
-            }
-        };
-    }
-}
-
-function saveDbFile() {
-    try {
-        if (db) {
-            const data = db.export();
-            fs.writeFileSync(DB_PATH, Buffer.from(data));
-        }
-    } catch (e) {
-        console.error('数据库文件保存失败:', e.message);
-    }
-}
-
-// 同步获取数据库实例（必须在 initDb 完成后调用）
+// 同步获取数据库实例
 function getDb() {
-    if (!wrapper) {
+    if (!db) {
         throw new Error('数据库尚未初始化，请先调用 initDb()');
     }
-    return wrapper;
+    return db;
 }
 
 async function initDb() {
-    const SQL = await initSqlJs();
+    db = new Database(DB_PATH);
+    
+    // 启用 WAL (Write-Ahead Logging) 模式，极大提升并发读写性能
+    db.pragma('journal_mode = WAL');
+    db.pragma('foreign_keys = ON');
 
-    if (fs.existsSync(DB_PATH)) {
-        try {
-            const buffer = fs.readFileSync(DB_PATH);
-            db = new SQL.Database(buffer);
-        } catch (e) {
-            console.error('读取数据库文件失败，创建新数据库:', e.message);
-            db = new SQL.Database();
-        }
-    } else {
-        db = new SQL.Database();
-    }
-
-    db.run('PRAGMA foreign_keys = ON');
-    wrapper = new DbWrapper(db);
-
-    wrapper.exec(`
+    db.exec(`
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
@@ -127,6 +33,10 @@ async function initDb() {
             college TEXT,
             role TEXT NOT NULL DEFAULT 'member',
             password_hash TEXT NOT NULL,
+            account_status TEXT NOT NULL DEFAULT 'active',
+            must_change_password INTEGER NOT NULL DEFAULT 0,
+            password_changed_at DATETIME,
+            last_login_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -137,6 +47,9 @@ async function initDb() {
             location TEXT,
             event_date DATETIME,
             status TEXT NOT NULL DEFAULT 'open',
+            registration_opens_at DATETIME,
+            registration_closes_at DATETIME,
+            cancellation_closes_at DATETIME,
             event_type TEXT DEFAULT 'weekly',
             checkin_qr TEXT,
             register_qr TEXT,
@@ -174,6 +87,8 @@ async function initDb() {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL REFERENCES users(id),
             group_id INTEGER NOT NULL REFERENCES event_groups(id) ON DELETE CASCADE,
+            status TEXT NOT NULL DEFAULT 'confirmed',
+            cancelled_at DATETIME,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(user_id, group_id)
         );
@@ -228,28 +143,41 @@ async function initDb() {
     `);
 
     // 兼容旧数据库：添加新字段
-    try { wrapper.exec('ALTER TABLE events ADD COLUMN checkin_qr TEXT'); } catch (e) { /* 字段已存在 */ }
-    try { wrapper.exec('ALTER TABLE events ADD COLUMN miniprogram_qr TEXT'); } catch (e) { /* 字段已存在 */ }
-    try { wrapper.exec('ALTER TABLE events ADD COLUMN miniprogram_url TEXT'); } catch (e) { /* 字段已存在 */ }
-    try { wrapper.exec('ALTER TABLE events ADD COLUMN event_type TEXT DEFAULT \'weekly\''); } catch (e) { /* 字段已存在 */ }
-    try { wrapper.exec('ALTER TABLE events ADD COLUMN register_qr TEXT'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN checkin_qr TEXT'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN miniprogram_qr TEXT'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN miniprogram_url TEXT'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN event_type TEXT DEFAULT \'weekly\''); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN register_qr TEXT'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec("ALTER TABLE users ADD COLUMN account_status TEXT NOT NULL DEFAULT 'active'"); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE users ADD COLUMN password_changed_at DATETIME'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE users ADD COLUMN last_login_at DATETIME'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN registration_opens_at DATETIME'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN registration_closes_at DATETIME'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE events ADD COLUMN cancellation_closes_at DATETIME'); } catch (e) { /* 字段已存在 */ }
+    try { db.exec("ALTER TABLE registrations ADD COLUMN status TEXT NOT NULL DEFAULT 'confirmed'"); } catch (e) { /* 字段已存在 */ }
+    try { db.exec('ALTER TABLE registrations ADD COLUMN cancelled_at DATETIME'); } catch (e) { /* 字段已存在 */ }
+
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email)');
+    db.exec('CREATE INDEX IF NOT EXISTS registrations_user_status_idx ON registrations(user_id, status)');
 
     // 种子数据：仅在用户表为空时插入
-    const userCount = wrapper.prepare('SELECT COUNT(*) as count FROM users').get();
+    const userCount = db.prepare('SELECT COUNT(*) as count FROM users').get();
     if (!userCount || userCount.count === 0) {
-        seedData(wrapper);
+        await seedData(db);
     }
 
     console.log('数据库初始化完成');
-    return wrapper;
+    return db;
 }
 
-function seedData(d) {
-    const passwordHash = bcrypt.hashSync('admin123', 10);
+async function seedData(d) {
+    const passwordHash = await bcrypt.hash('admin123', 10);
 
     d.prepare(
         'INSERT INTO users (name, student_id, email, phone, college, role, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)'
     ).run('社长', 'admin', 'admin@example.com', '13800000000', '计算机学院', 'president', passwordHash);
+    d.prepare('UPDATE users SET must_change_password = 1 WHERE student_id = ?').run('admin');
 
     const insertEvent = d.prepare(
         'INSERT INTO events (title, description, location, event_date, status, created_by) VALUES (?, ?, ?, ?, ?, ?)'

@@ -50,6 +50,21 @@ router.post('/:eventId', requireAuth, (req, res) => {
         return res.status(400).json({ error: '活动已结束，无法签到' });
     }
 
+    const registered = db.prepare(`
+        SELECT r.id FROM registrations r
+        JOIN event_groups eg ON eg.id = r.group_id
+        WHERE r.user_id = ? AND eg.event_id = ? AND r.status = 'confirmed'
+    `).get(req.user.id, eventId);
+    if (!registered) return res.status(403).json({ error: '只有已报名成员可以签到' });
+
+    if (event.event_date) {
+        const eventTime = new Date(event.event_date).getTime();
+        const now = Date.now();
+        if (Number.isFinite(eventTime) && (now < eventTime - 2 * 60 * 60 * 1000 || now > eventTime + 6 * 60 * 60 * 1000)) {
+            return res.status(400).json({ error: '当前不在签到时间内' });
+        }
+    }
+
     // 检查是否已签到
     const existing = db.prepare('SELECT * FROM checkins WHERE user_id = ? AND event_id = ?').get(req.user.id, eventId);
     if (existing) {
@@ -208,7 +223,7 @@ router.get('/leaderboard', (req, res) => {
     const db = getDb();
 
     const leaderboard = db.prepare(
-        `SELECT u.name, u.student_id, u.college, COUNT(c.id) as checkin_count
+        `SELECT substr(u.name, 1, 1) || '**' as name, u.college, COUNT(c.id) as checkin_count
          FROM checkins c
          JOIN users u ON u.id = c.user_id
          GROUP BY c.user_id

@@ -14,7 +14,7 @@ router.get('/', (req, res) => {
     const result = events.map(ev => {
         const groups = db.prepare(
             `SELECT eg.*,
-             (SELECT COUNT(*) FROM registrations r WHERE r.group_id = eg.id) as registration_count
+             (SELECT COUNT(*) FROM registrations r WHERE r.group_id = eg.id AND r.status = 'confirmed') as registration_count
              FROM event_groups eg WHERE eg.event_id = ?`
         ).all(ev.id);
         return { ...ev, groups };
@@ -25,7 +25,7 @@ router.get('/', (req, res) => {
 
 // POST /api/events - 创建活动 (admin)
 router.post('/', requireAuth, requireAdmin, (req, res) => {
-    const { title, description, location, eventDate, eventType, checkinQr, registerQr, miniprogramQr, miniprogramUrl } = req.body;
+    const { title, description, location, eventDate, eventType, checkinQr, registerQr, miniprogramQr, miniprogramUrl, registrationOpensAt, registrationClosesAt, cancellationClosesAt } = req.body;
 
     if (!title) {
         return res.status(400).json({ error: '请填写活动名称' });
@@ -33,8 +33,8 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
 
     const db = getDb();
     const result = db.prepare(
-        'INSERT INTO events (title, description, location, event_date, event_type, checkin_qr, register_qr, miniprogram_qr, miniprogram_url, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(title, description || '', location || '', eventDate || null, eventType || 'weekly', checkinQr || null, registerQr || null, miniprogramQr || null, miniprogramUrl || null, req.user.id);
+        'INSERT INTO events (title, description, location, event_date, event_type, checkin_qr, register_qr, miniprogram_qr, miniprogram_url, registration_opens_at, registration_closes_at, cancellation_closes_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(title, description || '', location || '', eventDate || null, eventType || 'weekly', checkinQr || null, registerQr || null, miniprogramQr || null, miniprogramUrl || null, registrationOpensAt || null, registrationClosesAt || null, cancellationClosesAt || null, req.user.id);
 
     auditLog(req.user.id, 'create_event', '创建活动: ' + title);
 
@@ -43,7 +43,7 @@ router.post('/', requireAuth, requireAdmin, (req, res) => {
 
 // PUT /api/events/:id - 编辑活动 (admin)
 router.put('/:id', requireAuth, requireAdmin, (req, res) => {
-    const { title, description, location, eventDate, eventType, checkinQr, registerQr, miniprogramQr, miniprogramUrl } = req.body;
+    const { title, description, location, eventDate, eventType, checkinQr, registerQr, miniprogramQr, miniprogramUrl, registrationOpensAt, registrationClosesAt, cancellationClosesAt } = req.body;
     const { id } = req.params;
 
     const db = getDb();
@@ -52,7 +52,7 @@ router.put('/:id', requireAuth, requireAdmin, (req, res) => {
         return res.status(404).json({ error: '活动不存在' });
     }
 
-    db.prepare('UPDATE events SET title = ?, description = ?, location = ?, event_date = ?, event_type = ?, checkin_qr = ?, register_qr = ?, miniprogram_qr = ?, miniprogram_url = ? WHERE id = ?')
+    db.prepare('UPDATE events SET title = ?, description = ?, location = ?, event_date = ?, event_type = ?, checkin_qr = ?, register_qr = ?, miniprogram_qr = ?, miniprogram_url = ?, registration_opens_at = ?, registration_closes_at = ?, cancellation_closes_at = ? WHERE id = ?')
         .run(
             title || event.title,
             description !== undefined ? description : event.description,
@@ -63,6 +63,9 @@ router.put('/:id', requireAuth, requireAdmin, (req, res) => {
             registerQr !== undefined ? registerQr : event.register_qr,
             miniprogramQr !== undefined ? miniprogramQr : event.miniprogram_qr,
             miniprogramUrl !== undefined ? miniprogramUrl : event.miniprogram_url,
+            registrationOpensAt !== undefined ? registrationOpensAt : event.registration_opens_at,
+            registrationClosesAt !== undefined ? registrationClosesAt : event.registration_closes_at,
+            cancellationClosesAt !== undefined ? cancellationClosesAt : event.cancellation_closes_at,
             id
         );
 

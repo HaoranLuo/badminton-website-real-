@@ -1,3 +1,36 @@
+// ==================== 自定义 Toast 通知 (针对后台) ====================
+function showToast(message, type = 'info') {
+    let container = document.getElementById('toastContainer');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toastContainer';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    
+    let icon = 'info';
+    if (type === 'success') icon = 'check-circle';
+    if (type === 'error') icon = 'alert-circle';
+    
+    toast.innerHTML = `<i data-lucide="${icon}" style="width:18px;height:18px;"></i> <span>${escapeHtml(message)}</span>`;
+    container.appendChild(toast);
+    
+    if (window.lucide) {
+        lucide.createIcons({ root: toast });
+    }
+
+    setTimeout(() => {
+        toast.classList.add('fade-out');
+        setTimeout(() => {
+            if (toast.parentNode) {
+                toast.parentNode.removeChild(toast);
+            }
+        }, 300);
+    }, 3000);
+}
+
 // ==================== 管理后台主逻辑 ====================
 
 let currentTab = 'overview';
@@ -10,14 +43,19 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
     }
 
-    // 显示管理员名
+    // 显示管理员名和动态身份
     const user = getUser();
     if (user) {
-        document.getElementById('adminName').textContent = user.name + ' (' + (user.role === 'president' ? '社长' : '管理员') + ')';
+        document.getElementById('adminName').textContent = user.name;
+        const roleMap = { 'president': '社长', 'admin': '管理员', 'member': '成员' };
+        const subEl = document.getElementById('adminRoleSub');
+        if (subEl) {
+            subEl.textContent = roleMap[user.role] || user.role;
+        }
     }
 
     // 标签切换
-    document.querySelectorAll('.admin-tab').forEach(tab => {
+    document.querySelectorAll('.admin-nav-item').forEach(tab => {
         tab.addEventListener('click', function() {
             switchAdminTab(this.dataset.tab);
         });
@@ -38,7 +76,7 @@ function switchAdminTab(tabName) {
     currentTab = tabName;
 
     document.querySelectorAll('.admin-panel').forEach(p => p.classList.remove('active'));
-    document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.admin-nav-item').forEach(t => t.classList.remove('active'));
 
     const panel = document.getElementById(tabName);
     if (panel) panel.classList.add('active');
@@ -62,29 +100,43 @@ function switchAdminTab(tabName) {
 async function loadOverview() {
     try {
         const data = await getStats();
-        document.getElementById('statsGrid').innerHTML =
-            '<div class="stat-card"><div class="stat-icon">👥</div><div class="stat-value">' + data.memberCount + '</div><div class="stat-label">注册会员</div></div>' +
-            '<div class="stat-card"><div class="stat-icon">🏸</div><div class="stat-value">' + data.eventCount + '</div><div class="stat-label">活动总数</div></div>' +
-            '<div class="stat-card"><div class="stat-icon">📋</div><div class="stat-value">' + data.registrationCount + '</div><div class="stat-label">累计报名</div></div>' +
-            '<div class="stat-card"><div class="stat-icon">💰</div><div class="stat-value">¥' + data.balance.toLocaleString() + '</div><div class="stat-label">账户余额</div></div>';
+        document.getElementById('statsGrid').innerHTML = `
+            <div class="bento-card">
+                <div class="bento-card-header"><span>注册会员</span><div class="bento-icon-wrapper blue"><i data-lucide="users"></i></div></div>
+                <div class="bento-value">${data.memberCount}</div>
+            </div>
+            <div class="bento-card">
+                <div class="bento-card-header"><span>活动总数</span><div class="bento-icon-wrapper green"><i data-lucide="calendar"></i></div></div>
+                <div class="bento-value">${data.eventCount}</div>
+            </div>
+            <div class="bento-card">
+                <div class="bento-card-header"><span>累计报名</span><div class="bento-icon-wrapper orange"><i data-lucide="clipboard-list"></i></div></div>
+                <div class="bento-value">${data.registrationCount}</div>
+            </div>
+            <div class="bento-card">
+                <div class="bento-card-header"><span>账户余额</span><div class="bento-icon-wrapper purple"><i data-lucide="wallet"></i></div></div>
+                <div class="bento-value">¥${data.balance.toLocaleString()}</div>
+            </div>
+        `;
+        lucide.createIcons({ root: document.getElementById('statsGrid') });
 
         const events = data.recentEvents || [];
         const tbody = document.getElementById('recentEventsTable');
         if (events.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999;">暂无活动</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999;padding:40px;">暂无活动</td></tr>';
         } else {
             tbody.innerHTML = events.map(ev => {
-                const badge = ev.status === 'ended' ? '<span class="badge badge-danger">已结束</span>' :
-                              ev.status === 'ongoing' ? '<span class="badge badge-warning">进行中</span>' :
-                              '<span class="badge badge-success">报名中</span>';
+                const badge = ev.status === 'ended' ? '<span class="badge-pill danger">已结束</span>' :
+                              ev.status === 'ongoing' ? '<span class="badge-pill warning">进行中</span>' :
+                              '<span class="badge-pill success">报名中</span>';
                 const totalCount = ev.groups ? ev.groups.reduce((s, g) => s + g.registration_count, 0) : 0;
                 const totalCap = ev.groups ? ev.groups.reduce((s, g) => s + g.capacity, 0) : 0;
                 return '<tr>' +
-                    '<td>' + escapeHtml(ev.title) + '</td>' +
-                    '<td>' + totalCount + '</td>' +
+                    '<td style="font-weight:600; color:var(--text-primary);">' + escapeHtml(ev.title) + '</td>' +
+                    '<td>' + totalCount + ' 人</td>' +
                     '<td>' + totalCap + '</td>' +
                     '<td>' + badge + '</td>' +
-                    '<td>' + ev.created_at.slice(0, 10) + '</td>' +
+                    '<td style="color:var(--text-secondary);">' + ev.created_at.slice(0, 10) + '</td>' +
                     '</tr>';
             }).join('');
         }
@@ -102,30 +154,29 @@ async function loadAdminEvents() {
 
         const tbody = document.getElementById('adminEventsTable');
         if (events.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;">暂无活动</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;padding:40px;">暂无活动</td></tr>';
         } else {
             tbody.innerHTML = events.map(ev => {
-                const badge = ev.status === 'ended' ? '<span class="badge badge-danger">已结束</span>' :
-                              ev.status === 'ongoing' ? '<span class="badge badge-warning">进行中</span>' :
-                              '<span class="badge badge-success">报名中</span>';
-                const groupCount = ev.groups ? ev.groups.length : 0;
+                const badge = ev.status === 'ended' ? '<span class="badge-pill danger">已结束</span>' :
+                              ev.status === 'ongoing' ? '<span class="badge-pill warning">进行中</span>' :
+                              '<span class="badge-pill success">报名中</span>';
                 const dateStr = ev.event_date ? new Date(ev.event_date).toLocaleDateString('zh-CN') : '-';
                 return '<tr>' +
-                    '<td>' + escapeHtml(ev.title) + '</td>' +
-                    '<td>' + escapeHtml((ev.description || '').substring(0, 30)) + '</td>' +
+                    '<td style="font-weight:600;">' + escapeHtml(ev.title) + '</td>' +
+                    '<td style="color:var(--text-secondary); max-width:200px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + escapeHtml((ev.description || '')) + '</td>' +
                     '<td>' + escapeHtml(ev.location || '-') + '</td>' +
                     '<td>' + dateStr + '</td>' +
-                    '<td>' + groupCount + '个</td>' +
                     '<td>' + badge + '</td>' +
-                    '<td>' +
-                    (ev.status !== 'ended' ? '<button class="btn-small btn-edit" onclick="showEditEventModal(' + ev.id + ')">编辑</button>' +
-                     '<button class="btn-small btn-reject" onclick="endEventHandler(' + ev.id + ')">结束</button>' : '') +
-                    '<button class="btn-small" style="background:#4caf50;color:white;" onclick="showCreateGroupModal(' + ev.id + ')">+分组</button>' +
-                    '<button class="btn-small" style="background:#f44336;color:white;" onclick="deleteEventHandler(' + ev.id + ', \'' + escapeHtml(ev.title) + '\')">删除</button>' +
-                    '</td>' +
+                    '<td><div class="table-actions">' +
+                    (ev.status !== 'ended' ? '<button class="btn-modern btn-outline" onclick="showEditEventModal(' + ev.id + ', \'' + escapeJs(ev.title) + '\', \'' + escapeJs(ev.description || '') + '\', \'' + escapeJs(ev.location || '') + '\')"><i data-lucide="edit"></i></button>' +
+                     '<button class="btn-modern btn-outline" style="color:#ff9500; border-color:#ff9500;" onclick="endEventHandler(' + ev.id + ')"><i data-lucide="stop-circle"></i></button>' : '') +
+                    '<button class="btn-modern btn-success" onclick="showCreateGroupModal(' + ev.id + ')"><i data-lucide="layers"></i></button>' +
+                    '<button class="btn-modern btn-danger" onclick="deleteEventHandler(' + ev.id + ', \'' + escapeJs(ev.title) + '\')"><i data-lucide="trash-2"></i></button>' +
+                    '</div></td>' +
                     '</tr>';
             }).join('');
         }
+        lucide.createIcons({ root: tbody });
 
         // 分组管理表
         const groupsTbody = document.getElementById('adminGroupsTable');
@@ -138,19 +189,18 @@ async function loadAdminEvents() {
             }
         });
         if (allGroups.length === 0) {
-            groupsTbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#999;">暂无分组</td></tr>';
+            groupsTbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#999;padding:40px;">暂无分组</td></tr>';
         } else {
             groupsTbody.innerHTML = allGroups.map(g =>
                 '<tr>' +
-                '<td>' + escapeHtml(g.eventTitle) + '</td>' +
-                '<td>' + escapeHtml(g.name) + '</td>' +
-                '<td>' + (g.registration_count || 0) + '/' + g.capacity + '</td>' +
-                '<td></td>' +
+                '<td style="font-weight:500;">' + escapeHtml(g.eventTitle) + '</td>' +
+                '<td><span class="badge-pill info">' + escapeHtml(g.name) + '</span></td>' +
+                '<td><strong>' + (g.registration_count || 0) + '</strong> / ' + g.capacity + '</td>' +
                 '</tr>'
             ).join('');
         }
     } catch (err) {
-        document.getElementById('adminEventsTable').innerHTML = '<tr><td colspan="7"><div class="error-message">加载失败</div></td></tr>';
+        document.getElementById('adminEventsTable').innerHTML = '<tr><td colspan="6"><div class="error-message">加载失败</div></td></tr>';
     }
 }
 
@@ -158,11 +208,11 @@ async function endEventHandler(id) {
     if (!confirm('确定要结束该活动吗？')) return;
     try {
         await endEvent(id);
-        alert('活动已结束');
+        showToast('活动已成功结束', 'success');
         loadAdminEvents();
         loadOverview();
     } catch (err) {
-        alert('操作失败：' + err.message);
+        showToast('操作失败：' + err.message, 'error');
     }
 }
 
@@ -170,23 +220,26 @@ async function deleteEventHandler(id, title) {
     if (!confirm('确定要删除活动「' + title + '」吗？\n\n该操作会同时删除活动分组、报名记录和签到记录，不可恢复。')) return;
     try {
         await deleteEvent(id);
-        alert('活动已删除');
+        showToast('活动已删除', 'success');
         loadAdminEvents();
         loadOverview();
     } catch (err) {
-        alert('操作失败：' + err.message);
+        showToast('操作失败：' + err.message, 'error');
     }
 }
 
 function showCreateEventModal() {
-    document.getElementById('adminModalTitle').textContent = '创建新活动';
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="plus-circle" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>创建新活动';
     document.getElementById('adminModalBody').innerHTML =
         '<div class="form-group"><label>活动名称</label><input type="text" id="eventTitle" placeholder="请输入活动名称"></div>' +
         '<div class="form-group"><label>活动类型</label><select id="eventType" onchange="toggleEventTypeFields()"><option value="weekly">🏸 周常活动</option><option value="competition">🏆 比赛活动</option></select></div>' +
         '<div class="form-group"><label>描述</label><textarea id="eventDesc" rows="3" placeholder="请输入活动描述"></textarea></div>' +
         '<div class="form-group"><label>地点</label><input type="text" id="eventLocation" placeholder="请输入活动地点"></div>' +
         '<div class="form-group"><label>活动时间</label><input type="datetime-local" id="eventDate"></div>' +
-        '<hr style="margin:15px 0;border-color:#eee;">' +
+        '<div class="form-group"><label>报名开始</label><input type="datetime-local" id="registrationOpensAt"><small>留空表示创建后立即开放</small></div>' +
+        '<div class="form-group"><label>报名截止</label><input type="datetime-local" id="registrationClosesAt"></div>' +
+        '<div class="form-group"><label>取消报名截止</label><input type="datetime-local" id="cancellationClosesAt"></div>' +
+        '<hr style="margin:24px 0;border-color:var(--border-color);">' +
         '<div id="weeklyFields">' +
         '<div class="form-group"><label>🏷️ 签到二维码图片（西浦 Engagement）</label><input type="file" id="eventCheckinQr" accept="image/*"></div>' +
         '</div>' +
@@ -195,7 +248,8 @@ function showCreateEventModal() {
         '</div>' +
         '<div class="form-group"><label>📱 体育小程序二维码图片</label><input type="file" id="eventMiniprogramQr" accept="image/*"></div>' +
         '<div class="form-group"><label>🔗 小程序 URL Scheme 链接（可选）</label><input type="text" id="eventMiniprogramUrl" placeholder="如：https://wxaurl.cn/xxx"></div>' +
-        '<button class="submit-button" onclick="handleCreateEvent()">创建活动</button>';
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleCreateEvent()">创建活动</button>';
+    lucide.createIcons();
     document.getElementById('adminModal').classList.add('show');
 }
 
@@ -220,9 +274,12 @@ async function handleCreateEvent() {
     const description = document.getElementById('eventDesc').value.trim();
     const location = document.getElementById('eventLocation').value.trim();
     const eventDate = document.getElementById('eventDate').value;
+    const registrationOpensAt = document.getElementById('registrationOpensAt').value;
+    const registrationClosesAt = document.getElementById('registrationClosesAt').value;
+    const cancellationClosesAt = document.getElementById('cancellationClosesAt').value;
     const miniprogramUrl = document.getElementById('eventMiniprogramUrl').value.trim();
 
-    if (!title) { alert('请填写活动名称'); return; }
+    if (!title) { showToast('请填写活动名称', 'error'); return; }
 
     try {
         const checkinQr = eventType === 'weekly' ? await uploadIfSelected('eventCheckinQr', null) : null;
@@ -232,39 +289,57 @@ async function handleCreateEvent() {
         await createEvent({
             title, description, location,
             eventDate: eventDate || null,
+            registrationOpensAt: registrationOpensAt || null,
+            registrationClosesAt: registrationClosesAt || null,
+            cancellationClosesAt: cancellationClosesAt || null,
             eventType,
             checkinQr, registerQr, miniprogramQr,
             miniprogramUrl: miniprogramUrl || null
         });
+        showToast('活动创建成功', 'success');
         closeAdminModal();
         loadAdminEvents();
         loadOverview();
     } catch (err) {
-        alert('创建失败：' + err.message);
+        showToast('创建失败：' + err.message, 'error');
     }
 }
 
-function showEditEventModal(id) {
-    // 简化版：直接用 prompt
-    const title = prompt('修改活动名称：');
-    if (title === null) return;
-    const description = prompt('修改活动描述：');
-    if (description === null) return;
-    const location = prompt('修改活动地点：');
-    if (location === null) return;
+function showEditEventModal(id, title, description, location) {
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="edit" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>编辑活动';
+    document.getElementById('adminModalBody').innerHTML =
+        '<div class="form-group"><label>活动名称</label><input type="text" id="editEventTitle" value="' + escapeHtml(title) + '"></div>' +
+        '<div class="form-group"><label>描述</label><textarea id="editEventDesc" rows="3">' + escapeHtml(description) + '</textarea></div>' +
+        '<div class="form-group"><label>地点</label><input type="text" id="editEventLocation" value="' + escapeHtml(location) + '"></div>' +
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleEditEvent(' + id + ')">保存更改</button>';
+    lucide.createIcons();
+    document.getElementById('adminModal').classList.add('show');
+}
 
-    updateEvent(id, { title, description, location }).then(() => {
-        alert('更新成功');
+async function handleEditEvent(id) {
+    const title = document.getElementById('editEventTitle').value.trim();
+    const description = document.getElementById('editEventDesc').value.trim();
+    const location = document.getElementById('editEventLocation').value.trim();
+
+    if (!title) { showToast('请填写活动名称', 'error'); return; }
+
+    try {
+        await updateEvent(id, { title, description, location });
+        showToast('活动更新成功', 'success');
+        closeAdminModal();
         loadAdminEvents();
-    }).catch(err => alert('更新失败：' + err.message));
+    } catch (err) {
+        showToast('更新失败：' + err.message, 'error');
+    }
 }
 
 function showCreateGroupModal(eventId) {
-    document.getElementById('adminModalTitle').textContent = '添加活动分组';
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="layers" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>添加活动分组';
     document.getElementById('adminModalBody').innerHTML =
         '<div class="form-group"><label>分组名称</label><input type="text" id="groupName" placeholder="如：新手场、高手场"></div>' +
         '<div class="form-group"><label>容量</label><input type="number" id="groupCapacity" value="20" min="1"></div>' +
-        '<button class="submit-button" onclick="handleCreateGroup(' + eventId + ')">添加分组</button>';
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleCreateGroup(' + eventId + ')">添加分组</button>';
+    lucide.createIcons();
     document.getElementById('adminModal').classList.add('show');
 }
 
@@ -272,14 +347,15 @@ async function handleCreateGroup(eventId) {
     const name = document.getElementById('groupName').value.trim();
     const capacity = parseInt(document.getElementById('groupCapacity').value);
 
-    if (!name) { alert('请填写分组名称'); return; }
+    if (!name) { showToast('请填写分组名称', 'error'); return; }
 
     try {
         await createEventGroup(eventId, { name, capacity });
+        showToast('分组添加成功', 'success');
         closeAdminModal();
         loadAdminEvents();
     } catch (err) {
-        alert('添加失败：' + err.message);
+        showToast('添加失败：' + err.message, 'error');
     }
 }
 
@@ -292,19 +368,20 @@ async function loadAdminRegistrations() {
         const tbody = document.getElementById('adminRegistrationsTable');
 
         if (registrations.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;">暂无报名记录</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;padding:40px;">暂无报名记录</td></tr>';
         } else {
             tbody.innerHTML = registrations.map(r =>
                 '<tr>' +
-                '<td>' + escapeHtml(r.user_name || '') + '</td>' +
+                '<td style="font-weight:500;">' + escapeHtml(r.user_name || '') + '</td>' +
                 '<td>' + escapeHtml(r.student_id || '') + '</td>' +
-                '<td>' + escapeHtml(r.college || '') + '</td>' +
-                '<td>' + escapeHtml(r.event_title || '') + '</td>' +
+                '<td style="color:var(--text-secondary);">' + escapeHtml(r.college || '') + '</td>' +
+                '<td><span class="badge-pill info">' + escapeHtml(r.event_title || '') + '</span></td>' +
                 '<td>' + escapeHtml(r.group_name || '') + '</td>' +
-                '<td>' + (r.created_at ? new Date(r.created_at).toLocaleString('zh-CN') : '') + '</td>' +
-                '<td><button class="btn-small btn-reject" onclick="cancelRegHandler(' + r.id + ')">取消报名</button></td>' +
+                '<td style="color:var(--text-secondary);">' + (r.created_at ? new Date(r.created_at).toLocaleString('zh-CN') : '') + '</td>' +
+                '<td><button class="btn-modern btn-danger" onclick="cancelRegHandler(' + r.id + ')"><i data-lucide="x-circle"></i></button></td>' +
                 '</tr>'
             ).join('');
+            lucide.createIcons({ root: tbody });
         }
     } catch (err) {
         document.getElementById('adminRegistrationsTable').innerHTML = '<tr><td colspan="7"><div class="error-message">加载失败</div></td></tr>';
@@ -315,11 +392,11 @@ async function cancelRegHandler(id) {
     if (!confirm('确定要取消该报名吗？')) return;
     try {
         await cancelRegistration(id);
-        alert('已取消');
+        showToast('已取消报名', 'success');
         loadAdminRegistrations();
         loadOverview();
     } catch (err) {
-        alert('操作失败：' + err.message);
+        showToast('操作失败：' + err.message, 'error');
     }
 }
 
@@ -336,30 +413,42 @@ async function loadAdminFinance() {
             else totalExpense += r.amount;
         });
 
-        document.getElementById('financeStatsGrid').innerHTML =
-            '<div class="stat-card"><div class="stat-icon">💵</div><div class="stat-value">¥' + totalIncome.toLocaleString() + '</div><div class="stat-label">总收入</div></div>' +
-            '<div class="stat-card"><div class="stat-icon">💸</div><div class="stat-value">¥' + totalExpense.toLocaleString() + '</div><div class="stat-label">总支出</div></div>' +
-            '<div class="stat-card"><div class="stat-icon">💰</div><div class="stat-value">¥' + (totalIncome - totalExpense).toLocaleString() + '</div><div class="stat-label">当前余额</div></div>';
+        document.getElementById('financeStatsGrid').innerHTML = `
+            <div class="bento-card">
+                <div class="bento-card-header"><span>总收入</span><div class="bento-icon-wrapper green"><i data-lucide="trending-up"></i></div></div>
+                <div class="bento-value">¥${totalIncome.toLocaleString()}</div>
+            </div>
+            <div class="bento-card">
+                <div class="bento-card-header"><span>总支出</span><div class="bento-icon-wrapper orange"><i data-lucide="trending-down"></i></div></div>
+                <div class="bento-value">¥${totalExpense.toLocaleString()}</div>
+            </div>
+            <div class="bento-card">
+                <div class="bento-card-header"><span>当前余额</span><div class="bento-icon-wrapper blue"><i data-lucide="wallet"></i></div></div>
+                <div class="bento-value">¥${(totalIncome - totalExpense).toLocaleString()}</div>
+            </div>
+        `;
+        lucide.createIcons({ root: document.getElementById('financeStatsGrid') });
 
         const tbody = document.getElementById('adminFinanceTable');
         if (records.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;">暂无财务记录</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;padding:40px;">暂无财务记录</td></tr>';
         } else {
             tbody.innerHTML = records.map(r => {
-                const typeBadge = r.type === 'income' ? '<span class="badge badge-success">收入</span>' : '<span class="badge badge-danger">支出</span>';
-                const amountColor = r.type === 'income' ? 'color:#4caf50;' : 'color:#f44336;';
+                const typeBadge = r.type === 'income' ? '<span class="badge-pill success">收入</span>' : '<span class="badge-pill danger">支出</span>';
+                const amountColor = r.type === 'income' ? 'color:#34c759;' : 'color:#ff3b30;';
                 return '<tr>' +
                     '<td>' + typeBadge + '</td>' +
-                    '<td style="' + amountColor + 'font-weight:600;">' + (r.type === 'income' ? '+' : '-') + '¥' + r.amount.toLocaleString() + '</td>' +
+                    '<td style="' + amountColor + 'font-weight:700;font-size:1.1rem;">' + (r.type === 'income' ? '+' : '-') + '¥' + r.amount.toLocaleString() + '</td>' +
                     '<td>' + escapeHtml(r.description) + '</td>' +
-                    '<td>' + r.record_date + '</td>' +
-                    '<td>' + (r.is_public ? '<span class="badge badge-success">是</span>' : '<span class="badge badge-warning">否</span>') + '</td>' +
-                    '<td>' +
-                    '<button class="btn-small btn-edit" onclick="editFinanceHandler(' + r.id + ')">编辑</button>' +
-                    '<button class="btn-small btn-reject" onclick="deleteFinanceHandler(' + r.id + ')">删除</button>' +
-                    '</td>' +
+                    '<td style="color:var(--text-secondary);">' + r.record_date + '</td>' +
+                    '<td>' + (r.is_public ? '<i data-lucide="eye" style="color:#34c759;"></i>' : '<i data-lucide="eye-off" style="color:var(--text-secondary);"></i>') + '</td>' +
+                    '<td><div class="table-actions">' +
+                    '<button class="btn-modern btn-outline" onclick="showEditFinanceModal(' + r.id + ', ' + r.amount + ', \'' + escapeJs(r.description) + '\')"><i data-lucide="edit"></i></button>' +
+                    '<button class="btn-modern btn-danger" onclick="deleteFinanceHandler(' + r.id + ')"><i data-lucide="trash-2"></i></button>' +
+                    '</div></td>' +
                     '</tr>';
             }).join('');
+            lucide.createIcons({ root: tbody });
         }
     } catch (err) {
         document.getElementById('adminFinanceTable').innerHTML = '<tr><td colspan="6"><div class="error-message">加载失败</div></td></tr>';
@@ -367,14 +456,15 @@ async function loadAdminFinance() {
 }
 
 function showCreateFinanceModal() {
-    document.getElementById('adminModalTitle').textContent = '添加财务记录';
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="plus-circle" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>添加财务记录';
     document.getElementById('adminModalBody').innerHTML =
         '<div class="form-group"><label>类型</label><select id="finType"><option value="income">收入</option><option value="expense">支出</option></select></div>' +
         '<div class="form-group"><label>金额</label><input type="number" id="finAmount" placeholder="请输入金额" min="0.01" step="0.01"></div>' +
         '<div class="form-group"><label>描述</label><input type="text" id="finDesc" placeholder="请输入描述"></div>' +
         '<div class="form-group"><label>日期</label><input type="date" id="finDate"></div>' +
         '<div class="form-group"><label><input type="checkbox" id="finPublic" checked> 公开（在社务公示中显示）</label></div>' +
-        '<button class="submit-button" onclick="handleCreateFinance()">添加记录</button>';
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleCreateFinance()">添加记录</button>';
+    lucide.createIcons();
     document.getElementById('adminModal').classList.add('show');
 }
 
@@ -385,15 +475,16 @@ async function handleCreateFinance() {
     const recordDate = document.getElementById('finDate').value;
     const isPublic = document.getElementById('finPublic').checked ? 1 : 0;
 
-    if (!amount || !description) { alert('请填写金额和描述'); return; }
+    if (!amount || !description) { showToast('请填写金额和描述', 'error'); return; }
 
     try {
         await createFinance({ type, amount, description, recordDate: recordDate || new Date().toISOString().slice(0, 10), isPublic });
+        showToast('添加成功', 'success');
         closeAdminModal();
         loadAdminFinance();
         loadOverview();
     } catch (err) {
-        alert('添加失败：' + err.message);
+        showToast('添加失败：' + err.message, 'error');
     }
 }
 
@@ -401,23 +492,38 @@ async function deleteFinanceHandler(id) {
     if (!confirm('确定要删除该财务记录吗？')) return;
     try {
         await deleteFinance(id);
+        showToast('已删除', 'success');
         loadAdminFinance();
         loadOverview();
     } catch (err) {
-        alert('删除失败：' + err.message);
+        showToast('删除失败：' + err.message, 'error');
     }
 }
 
-function editFinanceHandler(id) {
-    const amount = prompt('修改金额：');
-    if (amount === null) return;
-    const description = prompt('修改描述：');
-    if (description === null) return;
+function showEditFinanceModal(id, amount, description) {
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="edit" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>编辑财务记录';
+    document.getElementById('adminModalBody').innerHTML =
+        '<div class="form-group"><label>金额</label><input type="number" id="editFinAmount" value="' + amount + '" min="0.01" step="0.01"></div>' +
+        '<div class="form-group"><label>描述</label><input type="text" id="editFinDesc" value="' + escapeHtml(description) + '"></div>' +
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleEditFinance(' + id + ')">保存更改</button>';
+    lucide.createIcons();
+    document.getElementById('adminModal').classList.add('show');
+}
 
-    updateFinance(id, { amount: parseFloat(amount), description }).then(() => {
-        alert('更新成功');
+async function handleEditFinance(id) {
+    const amount = parseFloat(document.getElementById('editFinAmount').value);
+    const description = document.getElementById('editFinDesc').value.trim();
+
+    if (!amount || !description) { showToast('请填写金额和描述', 'error'); return; }
+
+    try {
+        await updateFinance(id, { amount, description });
+        showToast('更新成功', 'success');
+        closeAdminModal();
         loadAdminFinance();
-    }).catch(err => alert('更新失败：' + err.message));
+    } catch (err) {
+        showToast('更新失败：' + err.message, 'error');
+    }
 }
 
 // ==================== 物资管理 ====================
@@ -429,22 +535,23 @@ async function loadAdminInventory() {
         const tbody = document.getElementById('adminInventoryTable');
 
         if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;">暂无物资</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:#999;padding:40px;">暂无物资</td></tr>';
         } else {
-            const catBadge = { '固定资产': 'badge-info', '消耗品': 'badge-warning', '服装': 'badge-info', '奖品类': 'badge-info', '其他': 'badge-info' };
+            const catBadge = { '固定资产': 'info', '消耗品': 'warning', '服装': 'info', '奖品类': 'success', '其他': 'info' };
             tbody.innerHTML = items.map(item =>
                 '<tr>' +
-                '<td>' + escapeHtml(item.name) + '</td>' +
-                '<td><span class="badge ' + (catBadge[item.category] || 'badge-info') + '">' + escapeHtml(item.category || '') + '</span></td>' +
-                '<td style="font-weight:600;font-size:1.1rem;">' + item.quantity + '</td>' +
-                '<td>' + escapeHtml(item.unit || '') + '</td>' +
-                '<td>' + escapeHtml(item.description || '') + '</td>' +
-                '<td>' +
-                '<button class="btn-small btn-edit" onclick="editInventoryHandler(' + item.id + ')">编辑</button>' +
-                '<button class="btn-small btn-reject" onclick="deleteInventoryHandler(' + item.id + ')">删除</button>' +
-                '</td>' +
+                '<td style="font-weight:600;">' + escapeHtml(item.name) + '</td>' +
+                '<td><span class="badge-pill ' + (catBadge[item.category] || 'info') + '">' + escapeHtml(item.category || '') + '</span></td>' +
+                '<td style="font-weight:700;font-size:1.2rem;color:var(--primary-color);">' + item.quantity + '</td>' +
+                '<td style="color:var(--text-secondary);">' + escapeHtml(item.unit || '') + '</td>' +
+                '<td style="color:var(--text-secondary);">' + escapeHtml(item.description || '') + '</td>' +
+                '<td><div class="table-actions">' +
+                '<button class="btn-modern btn-outline" onclick="showEditInventoryModal(' + item.id + ', ' + item.quantity + ', \'' + escapeJs(item.name) + '\')"><i data-lucide="edit"></i></button>' +
+                '<button class="btn-modern btn-danger" onclick="deleteInventoryHandler(' + item.id + ')"><i data-lucide="trash-2"></i></button>' +
+                '</div></td>' +
                 '</tr>'
             ).join('');
+            lucide.createIcons({ root: tbody });
         }
     } catch (err) {
         document.getElementById('adminInventoryTable').innerHTML = '<tr><td colspan="6"><div class="error-message">加载失败</div></td></tr>';
@@ -452,14 +559,15 @@ async function loadAdminInventory() {
 }
 
 function showCreateInventoryModal() {
-    document.getElementById('adminModalTitle').textContent = '添加物资';
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="box" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>添加入库物资';
     document.getElementById('adminModalBody').innerHTML =
         '<div class="form-group"><label>物资名称</label><input type="text" id="invName" placeholder="请输入物资名称"></div>' +
         '<div class="form-group"><label>类别</label><select id="invCategory"><option>固定资产</option><option>消耗品</option><option>服装</option><option>奖品类</option><option>其他</option></select></div>' +
         '<div class="form-group"><label>数量</label><input type="number" id="invQuantity" value="1" min="0"></div>' +
         '<div class="form-group"><label>单位</label><input type="text" id="invUnit" placeholder="如：支、个、件"></div>' +
         '<div class="form-group"><label>描述</label><input type="text" id="invDesc" placeholder="请输入描述"></div>' +
-        '<button class="submit-button" onclick="handleCreateInventory()">添加物资</button>';
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleCreateInventory()">确定入库</button>';
+    lucide.createIcons();
     document.getElementById('adminModal').classList.add('show');
 }
 
@@ -470,14 +578,15 @@ async function handleCreateInventory() {
     const unit = document.getElementById('invUnit').value.trim();
     const description = document.getElementById('invDesc').value.trim();
 
-    if (!name) { alert('请填写物资名称'); return; }
+    if (!name) { showToast('请填写物资名称', 'error'); return; }
 
     try {
         await createInventory({ name, category, quantity, unit, description });
+        showToast('添加成功', 'success');
         closeAdminModal();
         loadAdminInventory();
     } catch (err) {
-        alert('添加失败：' + err.message);
+        showToast('添加失败：' + err.message, 'error');
     }
 }
 
@@ -485,22 +594,37 @@ async function deleteInventoryHandler(id) {
     if (!confirm('确定要删除该物资吗？')) return;
     try {
         await deleteInventory(id);
+        showToast('已删除', 'success');
         loadAdminInventory();
     } catch (err) {
-        alert('删除失败：' + err.message);
+        showToast('删除失败：' + err.message, 'error');
     }
 }
 
-function editInventoryHandler(id) {
-    const quantity = prompt('修改数量：');
-    if (quantity === null) return;
-    const name = prompt('修改名称：');
-    if (name === null) return;
+function showEditInventoryModal(id, quantity, name) {
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="edit" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>编辑物资库存';
+    document.getElementById('adminModalBody').innerHTML =
+        '<div class="form-group"><label>物资名称</label><input type="text" id="editInvName" value="' + escapeHtml(name) + '"></div>' +
+        '<div class="form-group"><label>当前库存数量</label><input type="number" id="editInvQuantity" value="' + quantity + '" min="0"></div>' +
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleEditInventory(' + id + ')">保存更改</button>';
+    lucide.createIcons();
+    document.getElementById('adminModal').classList.add('show');
+}
 
-    updateInventory(id, { quantity: parseInt(quantity), name }).then(() => {
-        alert('更新成功');
+async function handleEditInventory(id) {
+    const quantity = parseInt(document.getElementById('editInvQuantity').value);
+    const name = document.getElementById('editInvName').value.trim();
+
+    if (!name || isNaN(quantity)) { showToast('请填写完整的名称和数量', 'error'); return; }
+
+    try {
+        await updateInventory(id, { quantity, name });
+        showToast('更新成功', 'success');
+        closeAdminModal();
         loadAdminInventory();
-    }).catch(err => alert('更新失败：' + err.message));
+    } catch (err) {
+        showToast('更新失败：' + err.message, 'error');
+    }
 }
 
 // ==================== 会员管理 ====================
@@ -512,23 +636,25 @@ async function loadAdminMembers() {
         const tbody = document.getElementById('adminMembersTable');
 
         if (members.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;">暂无会员</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#999;padding:40px;">暂无会员</td></tr>';
         } else {
             const roleMap = { 'president': '社长', 'admin': '管理员', 'member': '成员' };
+            const roleBadge = { 'president': 'success', 'admin': 'info', 'member': 'warning' };
             tbody.innerHTML = members.map(m =>
                 '<tr>' +
-                '<td>' + escapeHtml(m.name) + '</td>' +
+                '<td style="font-weight:600;">' + escapeHtml(m.name) + '</td>' +
                 '<td>' + escapeHtml(m.student_id) + '</td>' +
-                '<td>' + escapeHtml(m.college || '-') + '</td>' +
-                '<td>' + escapeHtml(m.email || '-') + '</td>' +
-                '<td><span class="badge badge-info">' + (roleMap[m.role] || m.role) + '</span></td>' +
-                '<td>' + (m.created_at ? m.created_at.slice(0, 10) : '') + '</td>' +
-                '<td>' +
-                '<button class="btn-small btn-edit" onclick="showEditMemberModal(' + m.id + ', \'' + escapeHtml(m.name) + '\', \'' + escapeHtml(m.email || '') + '\', \'' + escapeHtml(m.phone || '') + '\', \'' + escapeHtml(m.college || '') + '\', \'' + escapeHtml(m.role) + '\')">编辑</button>' +
-                '<button class="btn-small btn-reject" onclick="deleteMemberHandler(' + m.id + ', \'' + escapeHtml(m.name) + '\')">删除</button>' +
-                '</td>' +
+                '<td style="color:var(--text-secondary);">' + escapeHtml(m.college || '-') + '</td>' +
+                '<td style="color:var(--text-secondary);">' + escapeHtml(m.email || '-') + '</td>' +
+                '<td><span class="badge-pill ' + (roleBadge[m.role] || 'info') + '">' + (roleMap[m.role] || m.role) + '</span></td>' +
+                '<td style="color:var(--text-secondary);">' + (m.created_at ? m.created_at.slice(0, 10) : '') + '</td>' +
+                '<td><div class="table-actions">' +
+                '<button class="btn-modern btn-outline" onclick="showEditMemberModal(' + m.id + ', \'' + escapeJs(m.name) + '\', \'' + escapeJs(m.email || '') + '\', \'' + escapeJs(m.phone || '') + '\', \'' + escapeJs(m.college || '') + '\', \'' + escapeJs(m.role) + '\')"><i data-lucide="edit"></i></button>' +
+                '<button class="btn-modern btn-danger" onclick="deleteMemberHandler(' + m.id + ', \'' + escapeJs(m.name) + '\')"><i data-lucide="trash-2"></i></button>' +
+                '</div></td>' +
                 '</tr>'
             ).join('');
+            lucide.createIcons({ root: tbody });
         }
     } catch (err) {
         document.getElementById('adminMembersTable').innerHTML = '<tr><td colspan="7"><div class="error-message">加载失败</div></td></tr>';
@@ -536,14 +662,15 @@ async function loadAdminMembers() {
 }
 
 function showEditMemberModal(id, name, email, phone, college, role) {
-    document.getElementById('adminModalTitle').textContent = '编辑成员';
+    document.getElementById('adminModalTitle').innerHTML = '<i data-lucide="user-cog" style="vertical-align:middle;margin-right:8px;color:var(--primary-color);"></i>编辑成员资料';
     document.getElementById('adminModalBody').innerHTML =
         '<div class="form-group"><label>姓名</label><input type="text" id="editMemberName" value="' + escapeHtml(name) + '"></div>' +
         '<div class="form-group"><label>邮箱</label><input type="email" id="editMemberEmail" value="' + escapeHtml(email) + '"></div>' +
         '<div class="form-group"><label>电话</label><input type="text" id="editMemberPhone" value="' + escapeHtml(phone) + '"></div>' +
         '<div class="form-group"><label>学院</label><input type="text" id="editMemberCollege" value="' + escapeHtml(college) + '"></div>' +
-        '<div class="form-group"><label>角色</label><select id="editMemberRole"><option value="member"' + (role === 'member' ? ' selected' : '') + '>成员</option><option value="admin"' + (role === 'admin' ? ' selected' : '') + '>管理员</option><option value="president"' + (role === 'president' ? ' selected' : '') + '>社长</option></select></div>' +
-        '<button class="submit-button" onclick="handleEditMember(' + id + ')">保存</button>';
+        '<div class="form-group"><label>角色权限</label><select id="editMemberRole"><option value="member"' + (role === 'member' ? ' selected' : '') + '>成员</option><option value="admin"' + (role === 'admin' ? ' selected' : '') + '>管理员</option><option value="president"' + (role === 'president' ? ' selected' : '') + '>社长</option></select></div>' +
+        '<button class="btn-modern btn-primary" style="width:100%;margin-top:16px;" onclick="handleEditMember(' + id + ')">保存更改</button>';
+    lucide.createIcons();
     document.getElementById('adminModal').classList.add('show');
 }
 
@@ -554,14 +681,15 @@ async function handleEditMember(id) {
     const college = document.getElementById('editMemberCollege').value.trim();
     const role = document.getElementById('editMemberRole').value;
 
-    if (!name) { alert('请填写姓名'); return; }
+    if (!name) { showToast('请填写姓名', 'error'); return; }
 
     try {
         await updateMember(id, { name, email, phone, college, role });
+        showToast('资料更新成功', 'success');
         closeAdminModal();
         loadAdminMembers();
     } catch (err) {
-        alert('编辑失败：' + err.message);
+        showToast('编辑失败：' + err.message, 'error');
     }
 }
 
@@ -569,9 +697,10 @@ async function deleteMemberHandler(id, name) {
     if (!confirm('确定要删除成员「' + name + '」吗？\n\n该操作会同时删除该成员的报名记录、签到记录等数据。')) return;
     try {
         await deleteMember(id);
+        showToast('成员已移除', 'success');
         loadAdminMembers();
     } catch (err) {
-        alert('删除失败：' + err.message);
+        showToast('删除失败：' + err.message, 'error');
     }
 }
 
@@ -583,7 +712,7 @@ async function loadAdminCheckinsTab() {
         const data = await getEvents();
         const events = data.events || [];
         const select = document.getElementById('checkinEventSelect');
-        select.innerHTML = '<option value="">-- 选择活动 --</option>' +
+        select.innerHTML = '<option value="">-- 请选择活动 --</option>' +
             events.map(ev => '<option value="' + ev.id + '">' + escapeHtml(ev.title) + ' (' + (ev.status === 'ended' ? '已结束' : ev.status === 'ongoing' ? '进行中' : '报名中') + ')</option>').join('');
     } catch (err) {
         document.getElementById('checkinEventSelect').innerHTML = '<option value="">加载失败</option>';
@@ -599,25 +728,26 @@ async function loadAdminCheckins() {
     const lotteryEl = document.getElementById('lotterySection');
 
     if (!eventId) {
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#999;">请先选择活动</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-secondary);padding:40px;">请先选择活动以查看签到名单</td></tr>';
         infoEl.innerHTML = '';
-        lotteryEl.innerHTML = '<p style="color:#999;text-align:center;padding:20px;">请先选择活动并查看签到名单</p>';
+        lotteryEl.innerHTML = '<i data-lucide="gift" style="width:48px; height:48px; color:var(--border-color); margin-bottom:16px;"></i><p style="color:var(--text-secondary);">请先选择活动并查看签到名单</p>';
+        lucide.createIcons({ root: lotteryEl });
         return;
     }
 
     try {
         const data = await getEventCheckins(eventId);
-        infoEl.innerHTML = '活动：<strong>' + escapeHtml(data.event.title) + '</strong> | 状态：<strong>' + (data.event.status === 'ended' ? '已结束' : data.event.status === 'ongoing' ? '进行中' : '报名中') + '</strong> | 签到人数：<strong>' + data.checkinCount + '</strong>';
+        infoEl.innerHTML = '当前活动：<strong>' + escapeHtml(data.event.title) + '</strong> | 实到人数：<strong>' + data.checkinCount + '</strong> 人';
 
         if (data.checkins.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#999;">暂无签到记录</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--text-secondary);padding:40px;">暂无同学签到</td></tr>';
         } else {
             tbody.innerHTML = data.checkins.map(c =>
                 '<tr>' +
-                '<td>' + escapeHtml(c.name) + '</td>' +
+                '<td style="font-weight:500;">' + escapeHtml(c.name) + '</td>' +
                 '<td>' + escapeHtml(c.student_id) + '</td>' +
-                '<td>' + escapeHtml(c.college || '-') + '</td>' +
-                '<td>' + (c.checked_in_at ? new Date(c.checked_in_at).toLocaleString('zh-CN') : '') + '</td>' +
+                '<td style="color:var(--text-secondary);">' + escapeHtml(c.college || '-') + '</td>' +
+                '<td style="color:var(--text-secondary);">' + (c.checked_in_at ? new Date(c.checked_in_at).toLocaleString('zh-CN') : '') + '</td>' +
                 '</tr>'
             ).join('');
         }
@@ -625,25 +755,26 @@ async function loadAdminCheckins() {
         // 抽奖区域
         if (data.lotteryWinner) {
             lotteryEl.innerHTML =
-                '<div class="lottery-result">' +
-                '<h4>🎉 红包已抽取</h4>' +
-                '<div class="lottery-winner-card">' +
-                '<div class="winner-avatar">🏆</div>' +
-                '<div class="winner-name">' + escapeHtml(data.lotteryWinner.name) + '</div>' +
-                '<div class="winner-id">' + escapeHtml(data.lotteryWinner.student_id) + '</div>' +
-                '<div class="winner-time">抽取时间：' + new Date(data.lotteryWinner.drawn_at).toLocaleString('zh-CN') + '</div>' +
-                '</div>' +
+                '<div style="background:var(--bg-alt); padding:24px; border-radius:var(--radius-lg); border:1px solid var(--border-color);">' +
+                '<h4 style="margin-bottom:16px; color:var(--primary-color); display:flex; align-items:center; justify-content:center; gap:8px;"><i data-lucide="check-circle"></i> 红包已抽取</h4>' +
+                '<div style="font-size:2.5rem; margin-bottom:8px;">🏆</div>' +
+                '<div style="font-weight:700; font-size:1.5rem;">' + escapeHtml(data.lotteryWinner.name) + '</div>' +
+                '<div style="color:var(--text-secondary); margin-bottom:12px;">' + escapeHtml(data.lotteryWinner.student_id) + '</div>' +
+                '<div style="font-size:0.8rem; color:var(--text-secondary);">抽取时间：' + new Date(data.lotteryWinner.drawn_at).toLocaleString('zh-CN') + '</div>' +
                 '</div>';
+            lucide.createIcons({ root: lotteryEl });
         } else if (data.event.status === 'ended' && data.checkinCount > 0) {
             lotteryEl.innerHTML =
-                '<div style="text-align:center;padding:20px;">' +
-                '<p style="margin-bottom:15px;">签到人数：<strong>' + data.checkinCount + '</strong> 人</p>' +
-                '<button class="btn-lottery" onclick="drawLotteryHandler(' + eventId + ')">🎁 抽取红包</button>' +
-                '</div>';
+                '<i data-lucide="gift" style="width:48px; height:48px; color:#ff3b30; margin-bottom:16px;"></i>' +
+                '<p style="margin-bottom:24px;">签到池人数：<strong>' + data.checkinCount + '</strong> 人</p>' +
+                '<button class="btn-modern btn-danger" style="width:100%; padding:12px;" onclick="drawLotteryHandler(' + eventId + ')"><i data-lucide="play"></i> 立即抽取红包</button>';
+            lucide.createIcons({ root: lotteryEl });
         } else if (data.event.status !== 'ended') {
-            lotteryEl.innerHTML = '<p style="color:#999;text-align:center;padding:20px;">活动结束后才能抽奖</p>';
+            lotteryEl.innerHTML = '<i data-lucide="lock" style="width:48px; height:48px; color:var(--border-color); margin-bottom:16px;"></i><p style="color:var(--text-secondary);">活动结束后才能开启抽奖</p>';
+            lucide.createIcons({ root: lotteryEl });
         } else {
-            lotteryEl.innerHTML = '<p style="color:#999;text-align:center;padding:20px;">无人签到，无法抽奖</p>';
+            lotteryEl.innerHTML = '<i data-lucide="alert-circle" style="width:48px; height:48px; color:var(--border-color); margin-bottom:16px;"></i><p style="color:var(--text-secondary);">无人签到，无法抽奖</p>';
+            lucide.createIcons({ root: lotteryEl });
         }
     } catch (err) {
         tbody.innerHTML = '<tr><td colspan="4"><div class="error-message">加载失败：' + escapeHtml(err.message) + '</div></td></tr>';
@@ -654,10 +785,10 @@ async function drawLotteryHandler(eventId) {
     if (!confirm('确定要抽取红包吗？将从已签到的同学中随机选出一位中奖者。')) return;
     try {
         const result = await drawLottery(eventId);
-        alert('🎉 中奖者：' + result.winner.name + '（' + result.winner.studentId + '）！请线下发放 5 元红包。');
+        showToast('🎉 中奖者产生！' + result.winner.name, 'success');
         loadAdminCheckins();
     } catch (err) {
-        alert('抽奖失败：' + err.message);
+        showToast('抽奖失败：' + err.message, 'error');
     }
 }
 
@@ -670,18 +801,18 @@ async function loadAdminLeaderboard() {
         const list = data.leaderboard || [];
 
         if (list.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#999;">暂无签到记录</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-secondary);padding:40px;">暂无排名数据</td></tr>';
             return;
         }
 
         const medals = ['🥇', '🥈', '🥉'];
         tbody.innerHTML = list.map((item, i) =>
             '<tr>' +
-            '<td>' + (medals[i] || (i + 1)) + '</td>' +
-            '<td>' + escapeHtml(item.name) + '</td>' +
+            '<td style="font-size:1.2rem;">' + (medals[i] || `<span style="display:inline-block;width:24px;height:24px;background:var(--bg-alt);border-radius:50%;text-align:center;line-height:24px;font-size:0.8rem;">${i+1}</span>`) + '</td>' +
+            '<td style="font-weight:600;">' + escapeHtml(item.name) + '</td>' +
             '<td>' + escapeHtml(item.student_id) + '</td>' +
-            '<td>' + escapeHtml(item.college || '-') + '</td>' +
-            '<td><strong>' + item.checkin_count + '</strong> 次</td>' +
+            '<td style="color:var(--text-secondary);">' + escapeHtml(item.college || '-') + '</td>' +
+            '<td style="font-weight:700;color:var(--primary-color);font-size:1.1rem;">' + item.checkin_count + ' <span style="font-size:0.8rem;color:var(--text-secondary);font-weight:normal;">次</span></td>' +
             '</tr>'
         ).join('');
     } catch (err) {
@@ -703,29 +834,32 @@ async function handleBulkUpload(input) {
     if (!file) return;
 
     const resultEl = document.getElementById('bulkUploadResult');
-    resultEl.innerHTML = '<div style="padding:10px;background:#fff3e0;border-radius:6px;">⏳ 正在导入，请稍候...</div>';
+    resultEl.innerHTML = '<div style="padding:16px;background:var(--bg-alt);border-radius:var(--radius-md);margin-bottom:16px;display:flex;align-items:center;gap:12px;"><i data-lucide="loader-2" class="spin"></i> 正在导入，请稍候...</div>';
+    lucide.createIcons({ root: resultEl });
 
     try {
         const data = await bulkUploadMembers(file);
-        let html = '<div style="padding:12px;background:#e8f5e9;border-radius:6px;margin-bottom:10px;">';
-        html += '<strong>' + data.message + '</strong>';
-        html += '</div>';
-
+        let html = '<div style="padding:16px;background:#e8f5e9;border:1px solid #c8e6c9;border-radius:var(--radius-md);margin-bottom:16px;">';
+        html += '<strong style="color:#2e7d32;display:flex;align-items:center;gap:8px;"><i data-lucide="check-circle"></i> ' + data.message + '</strong>';
+        
         if (data.skipped.length > 0 || data.errors.length > 0) {
-            html += '<div style="font-size:0.85rem;max-height:150px;overflow-y:auto;">';
+            html += '<div style="margin-top:12px;font-size:0.85rem;max-height:150px;overflow-y:auto;border-top:1px solid #c8e6c9;padding-top:12px;">';
             data.skipped.forEach(s => {
-                html += '<div style="color:#e65100;">⚠ 第' + s.row + '行：' + escapeHtml(s.name) + '（' + escapeHtml(s.studentId) + '）— ' + escapeHtml(s.reason) + '</div>';
+                html += '<div style="color:#e65100;margin-bottom:4px;">⚠ 第' + s.row + '行：' + escapeHtml(s.name) + '（' + escapeHtml(s.studentId) + '）— ' + escapeHtml(s.reason) + '</div>';
             });
             data.errors.forEach(e => {
-                html += '<div style="color:#f44336;">❌ 第' + e.row + '行：' + escapeHtml(e.name) + ' — ' + escapeHtml(e.reason) + '</div>';
+                html += '<div style="color:#d32f2f;margin-bottom:4px;">❌ 第' + e.row + '行：' + escapeHtml(e.name) + ' — ' + escapeHtml(e.reason) + '</div>';
             });
             html += '</div>';
         }
+        html += '</div>';
         resultEl.innerHTML = html;
+        lucide.createIcons({ root: resultEl });
 
         loadAdminMembers();
     } catch (err) {
-        resultEl.innerHTML = '<div class="error-message">导入失败：' + escapeHtml(err.message) + '</div>';
+        resultEl.innerHTML = '<div style="padding:16px;background:#ffebee;border:1px solid #ffcdd2;color:#c62828;border-radius:var(--radius-md);margin-bottom:16px;display:flex;align-items:center;gap:8px;"><i data-lucide="alert-circle"></i> 导入失败：' + escapeHtml(err.message) + '</div>';
+        lucide.createIcons({ root: resultEl });
     }
 
     input.value = '';
@@ -735,7 +869,7 @@ function downloadMemberTemplate() {
     // 用 CSV 格式生成模板（Excel 可直接打开）
     const header = '姓名,学号,邮箱,电话,学院';
     const example = '张三,2024001,zhang@example.com,13900001111,计算机学院\n李四,2024002,li@example.com,13900002222,商学院';
-    const csv = '﻿' + header + '\n' + example; // BOM for Excel
+    const csv = '\uFEFF' + header + '\n' + example; // BOM for Excel
 
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -753,4 +887,8 @@ function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str;
     return div.innerHTML;
+}
+
+function escapeJs(str) {
+    return escapeHtml(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }

@@ -5,11 +5,11 @@ const API_BASE = '/api';
 // ==================== Token 管理 ====================
 
 function getToken() {
-    return localStorage.getItem('token');
+    return null;
 }
 
 function setToken(token) {
-    localStorage.setItem('token', token);
+    // 会话由安全的 HttpOnly Cookie 管理
 }
 
 function clearToken() {
@@ -22,12 +22,23 @@ function getUser() {
     return u ? JSON.parse(u) : null;
 }
 
+async function restoreSession() {
+    try {
+        const data = await apiGet('/auth/me');
+        setUser(data.user);
+        return data.user;
+    } catch (_) {
+        clearToken();
+        return null;
+    }
+}
+
 function setUser(user) {
     localStorage.setItem('user', JSON.stringify(user));
 }
 
 function isLoggedIn() {
-    return !!getToken();
+    return !!getUser();
 }
 
 function isAdmin() {
@@ -44,7 +55,7 @@ async function request(method, path, body) {
         headers['Authorization'] = 'Bearer ' + token;
     }
 
-    const opts = { method, headers };
+    const opts = { method, headers, credentials: 'same-origin' };
     if (body) {
         opts.body = JSON.stringify(body);
     }
@@ -68,9 +79,8 @@ function apiDelete(path)     { return request('DELETE', path); }
 
 // ==================== Auth API ====================
 
-async function loginApi(studentId, password) {
-    const data = await apiPost('/auth/login', { studentId, password });
-    setToken(data.token);
+async function loginApi(account, password) {
+    const data = await apiPost('/auth/login', { account, password });
     setUser(data.user);
     return data.user;
 }
@@ -82,7 +92,8 @@ async function registerApi(userInfo) {
     return data.user;
 }
 
-function logout() {
+async function logout() {
+    try { await apiPost('/auth/logout', {}); } catch (_) { }
     clearToken();
 }
 
@@ -124,6 +135,10 @@ function cancelRegistration(id) {
 
 function getMyRegistrations() {
     return apiGet('/registrations/mine');
+}
+
+function changePassword(currentPassword, newPassword) {
+    return apiPost('/auth/change-password', { currentPassword, newPassword });
 }
 
 // ==================== Applications API ====================

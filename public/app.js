@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function() {
     updateUserUI();
     loadMyCheckins();
     loadActivities();
+    loadMyRegistrationsPanel();
     loadFinanceAndInventory();
     loadCheckinLeaderboard();
 
@@ -22,7 +23,30 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('hamburger').addEventListener('click', function() {
         document.getElementById('navMenu').classList.toggle('active');
     });
+
+    // 初始化滚动动画
+    initScrollAnimations();
+    restoreSession().then(() => {
+        updateUserUI();
+        loadMyCheckins();
+        loadActivities();
+        loadMyRegistrationsPanel();
+    });
 });
+
+function initScrollAnimations() {
+    const observer = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                entry.target.classList.add('visible');
+            }
+        });
+    }, { threshold: 0.1 });
+
+    document.querySelectorAll('.fade-up').forEach(el => {
+        observer.observe(el);
+    });
+}
 
 async function loadMyCheckins() {
     if (!isLoggedIn()) {
@@ -57,26 +81,37 @@ function updateUserUI() {
     if (!statusEl) return;
 
     if (isLoggedIn()) {
+        const memberHub = document.getElementById('myActivities');
+        if (memberHub) memberHub.hidden = false;
         const user = getUser();
-        let html = '<div class="user-info">';
-        html += '<span>' + escapeHtml(user.name) + '</span>';
+        let html = '<div class="user-info" style="display:flex; align-items:center; gap:12px;">';
+        html += '<span style="font-weight:600; color:var(--text-primary);">' + escapeHtml(user.name) + '</span>';
         if (isAdmin()) {
-            html += '<a href="admin.html" class="btn-admin">后台管理</a>';
+            html += '<a href="admin.html" class="btn-modern btn-outline" style="padding:6px 12px; font-size:0.8rem;"><i data-lucide="layout-dashboard"></i> 管理后台</a>';
         }
-        html += '<button class="btn-logout" onclick="handleLogout()">退出</button>';
+        html += '<button class="btn-modern btn-ghost" style="padding:6px 12px; font-size:0.8rem; color:#ff3b30;" onclick="handleLogout()"><i data-lucide="log-out"></i> 退出</button>';
         html += '</div>';
         statusEl.innerHTML = html;
+        if (window.lucide) {
+            lucide.createIcons({ root: statusEl });
+        }
     } else {
-        statusEl.innerHTML = '<button class="btn-login" onclick="showLoginModal()">登录</button>';
+        const memberHub = document.getElementById('myActivities');
+        if (memberHub) memberHub.hidden = true;
+        statusEl.innerHTML = '<button class="btn-login-pill" onclick="showLoginModal()"><i data-lucide="user" style="width:16px;height:16px;"></i> 登录账号</button>';
+        if (window.lucide) {
+            lucide.createIcons({ root: statusEl });
+        }
     }
 }
 
-function handleLogout() {
-    logout();
+async function handleLogout() {
+    await logout();
     myCheckedInEvents = new Set();
     updateUserUI();
     loadActivities();
-    alert('已退出登录');
+    loadMyRegistrationsPanel();
+    showToast('已退出登录', 'success');
 }
 
 // ==================== 登录/注册 Modal ====================
@@ -89,7 +124,7 @@ function showLoginModal() {
     document.getElementById('authSubmitBtn').textContent = '登录';
     document.getElementById('authSwitchText').textContent = '还没有账号？';
     document.getElementById('authSwitchLink').textContent = '立即注册';
-    document.getElementById('registerFields').style.display = 'none';
+    document.getElementById('registerFieldsName').style.display = 'none';
     document.getElementById('registerFieldsEmail').style.display = 'none';
     document.getElementById('registerFieldsPhone').style.display = 'none';
     document.getElementById('authFormMsg').innerHTML = '';
@@ -108,18 +143,18 @@ function toggleAuthMode() {
         document.getElementById('authSubmitBtn').textContent = '注册';
         document.getElementById('authSwitchText').textContent = '已有账号？';
         document.getElementById('authSwitchLink').textContent = '立即登录';
-        document.getElementById('registerFields').style.display = 'block';
         document.getElementById('registerFieldsEmail').style.display = 'block';
         document.getElementById('registerFieldsPhone').style.display = 'block';
+        document.getElementById('registerFieldsName').style.display = 'block';
     } else {
         authMode = 'login';
         document.getElementById('authModalTitle').textContent = '登录';
         document.getElementById('authSubmitBtn').textContent = '登录';
         document.getElementById('authSwitchText').textContent = '还没有账号？';
         document.getElementById('authSwitchLink').textContent = '立即注册';
-        document.getElementById('registerFields').style.display = 'none';
         document.getElementById('registerFieldsEmail').style.display = 'none';
         document.getElementById('registerFieldsPhone').style.display = 'none';
+        document.getElementById('registerFieldsName').style.display = 'none';
     }
     document.getElementById('authFormMsg').innerHTML = '';
 }
@@ -129,33 +164,49 @@ async function handleAuthSubmit(e) {
     const msgEl = document.getElementById('authFormMsg');
     msgEl.innerHTML = '';
 
-    const studentId = document.getElementById('authStudentId').value.trim();
-    const password = document.getElementById('authPassword').value.trim();
+    const account = document.getElementById('authAccount').value.trim();
+    const password = document.getElementById('authPassword').value;
 
-    if (!studentId || !password) {
-        msgEl.innerHTML = '<div class="error-message">请填写学号和密码</div>';
+    if (!account || !password) {
+        msgEl.innerHTML = '<div class="error-message">请输入学号或邮箱及密码</div>';
         return;
     }
 
     try {
         if (authMode === 'login') {
-            await loginApi(studentId, password);
+            await loginApi(account, password);
         } else {
             const name = document.getElementById('authName').value.trim();
+            const studentId = account;
             const email = document.getElementById('authEmail').value.trim();
             const phone = document.getElementById('authPhone').value.trim();
-            if (!name || !email || !phone) {
+            if (!email || !phone) {
                 msgEl.innerHTML = '<div class="error-message">请填写所有必填项</div>';
                 return;
             }
-            await registerApi({ studentId, password, name, email, phone });
+            await registerApi({ name, studentId, email, phone, password });
         }
         closeAuthModal();
         updateUserUI();
         loadActivities();
+        loadMyRegistrationsPanel();
+        const user = getUser();
+        if (user && user.mustChangePassword) showChangePasswordModal();
     } catch (err) {
         msgEl.innerHTML = '<div class="error-message">' + escapeHtml(err.message) + '</div>';
     }
+}
+
+function showChangePasswordModal() {
+    const currentPassword = window.prompt('这是首次使用的临时密码。请输入当前密码以设置新密码：');
+    if (!currentPassword) return;
+    const newPassword = window.prompt('请输入新密码（至少 8 位，同时包含字母和数字）：');
+    if (!newPassword) return;
+    changePassword(currentPassword, newPassword).then(() => {
+        const user = getUser();
+        if (user) { user.mustChangePassword = false; setUser(user); }
+        showToast('密码已更新', 'success');
+    }).catch(err => showToast('密码修改失败：' + err.message, 'error'));
 }
 
 // ==================== 活动列表 ====================
@@ -193,7 +244,7 @@ function renderActivities(events) {
         const dateStr = d.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' });
         const timeStr = d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
-        const typeLabel = evType === 'competition' ? '🏆 比赛' : '🏸 周常';
+        const typeLabel = evType === 'competition' ? '<i data-lucide="trophy" style="width:14px;height:14px;"></i> 比赛' : '<i data-lucide="feather" style="width:14px;height:14px;"></i> 周常';
         const typeBadgeClass = evType === 'competition' ? 'competition' : 'weekly';
 
         html += '<div class="activity-card">';
@@ -206,14 +257,14 @@ function renderActivities(events) {
 
         if (ev.event_date) {
             html += '<div class="activity-date">';
-            html += '<span class="date-day">' + dateStr + '</span>';
-            html += '<span class="date-time">' + timeStr + '</span>';
+            html += '<i data-lucide="calendar"></i>';
+            html += '<span>' + dateStr + ' ' + timeStr + '</span>';
             html += '</div>';
         }
 
-        html += '<p class="activity-description">' + escapeHtml(ev.description || '') + '</p>';
+        html += '<p class="activity-description" style="color:var(--text-secondary); margin-bottom:16px;">' + escapeHtml(ev.description || '') + '</p>';
         if (ev.location) {
-            html += '<p class="activity-location">📍 ' + escapeHtml(ev.location) + '</p>';
+            html += '<p class="activity-location"><i data-lucide="map-pin" style="width:16px;height:16px;"></i> ' + escapeHtml(ev.location) + '</p>';
         }
 
         if (ev.groups && ev.groups.length > 0) {
@@ -248,12 +299,12 @@ function renderActivities(events) {
         // 底栏按钮：根据活动类型和签到状态显示不同按钮
         let bottomBtn = '';
         if (evType === 'competition' && ev.register_qr && !isEnded) {
-            bottomBtn = '<button class="btn-competition-entry" onclick="showCompetitionModal(\'' + escapeJs(ev.title) + '\', \'' + escapeJs(ev.register_qr || '') + '\')">📝 报名参赛</button>';
+            bottomBtn = '<button class="btn-register secondary" onclick="showCompetitionModal(\'' + escapeJs(ev.title) + '\', \'' + escapeJs(ev.register_qr || '') + '\')" style="margin-top:12px;"><i data-lucide="edit-3" style="width:16px;height:16px;margin-right:6px;vertical-align:middle;"></i> 报名参赛</button>';
         } else if (evType === 'weekly' && ev.checkin_qr && !isEnded) {
             if (myCheckedInEvents.has(ev.id)) {
-                bottomBtn = '<button class="btn-my-ticket" onclick="showCheckinModal(' + ev.id + ', \'' + escapeJs(ev.title) + '\', \'' + escapeJs(ev.checkin_qr || '') + '\', \'' + escapeJs(ev.miniprogram_qr || '') + '\', \'' + escapeJs(ev.miniprogram_url || '') + '\', \'' + statusText + '\')">🎫 查看我的场地票</button>';
+                bottomBtn = '<button class="btn-register secondary" onclick="showCheckinModal(' + ev.id + ', \'' + escapeJs(ev.title) + '\', \'' + escapeJs(ev.checkin_qr || '') + '\', \'' + escapeJs(ev.miniprogram_qr || '') + '\', \'' + escapeJs(ev.miniprogram_url || '') + '\', \'' + statusText + '\')" style="margin-top:12px;"><i data-lucide="ticket" style="width:16px;height:16px;margin-right:6px;vertical-align:middle;"></i> 查看我的场地票</button>';
             } else {
-                bottomBtn = '<button class="btn-checkin-entry" onclick="showCheckinModal(' + ev.id + ', \'' + escapeJs(ev.title) + '\', \'' + escapeJs(ev.checkin_qr || '') + '\', \'' + escapeJs(ev.miniprogram_qr || '') + '\', \'' + escapeJs(ev.miniprogram_url || '') + '\', \'' + statusText + '\')">📋 签到领票</button>';
+                bottomBtn = '<button class="btn-register secondary" onclick="showCheckinModal(' + ev.id + ', \'' + escapeJs(ev.title) + '\', \'' + escapeJs(ev.checkin_qr || '') + '\', \'' + escapeJs(ev.miniprogram_qr || '') + '\', \'' + escapeJs(ev.miniprogram_url || '') + '\', \'' + statusText + '\')" style="margin-top:12px;"><i data-lucide="check-square" style="width:16px;height:16px;margin-right:6px;vertical-align:middle;"></i> 签到领票</button>';
             }
         }
         if (bottomBtn) {
@@ -264,6 +315,7 @@ function renderActivities(events) {
     });
 
     grid.innerHTML = html;
+    if(window.lucide) { lucide.createIcons(); }
 }
 
 // ==================== 签到领票 ====================
@@ -272,7 +324,7 @@ let currentCheckinEventId = null;
 
 async function showCheckinModal(eventId, title, checkinQr, miniprogramQr, miniprogramUrl, statusText) {
     if (!isLoggedIn()) {
-        alert('请先登录后再签到！');
+        showToast('请先登录后再签到！', 'error');
         showLoginModal();
         return;
     }
@@ -345,11 +397,11 @@ async function handleCheckin(eventId) {
     try {
         await checkIn(eventId);
         myCheckedInEvents.add(eventId);
-        alert('签到成功！现在可以领票了 🎉');
+        showToast('签到成功！现在可以领票了 🎉', 'success');
         closeCheckinModal();
         loadActivities();
     } catch (err) {
-        alert('签到失败：' + err.message);
+        showToast('签到失败：' + err.message, 'error');
     }
 }
 
@@ -384,7 +436,7 @@ async function loadCheckinLeaderboard() {
         lbSection.className = 'section';
         lbSection.innerHTML =
             '<div class="container">' +
-            '<h2 class="section-title">🏆 签到排行榜</h2>' +
+            '<div class="section-header"><h2 class="section-title">签到排行榜</h2></div>' +
             '<div class="leaderboard-table-wrap">' +
             '<table class="leaderboard-table">' +
             '<thead><tr><th>排名</th><th>姓名</th><th>学院</th><th>签到次数</th></tr></thead>' +
@@ -425,17 +477,63 @@ async function loadCheckinLeaderboard() {
 
 async function handleRegister(groupId, capacity, count) {
     if (!isLoggedIn()) {
-        alert('请先登录后再报名！');
+        showToast('请先登录后再报名！', 'error');
         showLoginModal();
         return;
     }
 
     try {
         await registerForEvent(groupId);
-        alert('报名成功！');
+        showToast('报名成功！', 'success');
         loadActivities();
+        loadMyRegistrationsPanel();
     } catch (err) {
-        alert('报名失败：' + err.message);
+        showToast('报名失败：' + err.message, 'error');
+    }
+}
+
+async function loadMyRegistrationsPanel() {
+    const section = document.getElementById('myActivities');
+    const list = document.getElementById('myRegistrationsList');
+    if (!section || !list) return;
+    if (!isLoggedIn()) {
+        section.hidden = true;
+        list.innerHTML = '';
+        return;
+    }
+    section.hidden = false;
+    try {
+        const data = await getMyRegistrations();
+        const registrations = data.registrations || [];
+        if (!registrations.length) {
+            list.innerHTML = '<div class="member-empty"><strong>还没有报名</strong><span>从近期活动中选择一场，开始你的第一次训练。</span></div>';
+            return;
+        }
+        list.innerHTML = registrations.map(reg =>
+            '<article class="my-registration-card">' +
+            '<div><span class="registration-state">已报名</span><h3>' + escapeHtml(reg.event_title) + '</h3>' +
+            '<p>' + escapeHtml(reg.group_name) + '</p></div>' +
+            '<button class="btn-modern btn-outline" onclick="cancelMyRegistration(' + reg.id + ')">取消报名</button>' +
+            '</article>'
+        ).join('');
+    } catch (err) {
+        if (err.status === 401) {
+            clearToken();
+            updateUserUI();
+            return;
+        }
+        list.innerHTML = '<div class="error-message">我的活动加载失败：' + escapeHtml(err.message) + '</div>';
+    }
+}
+
+async function cancelMyRegistration(id) {
+    if (!window.confirm('确定取消这次报名吗？取消后名额可能会被其他同学获得。')) return;
+    try {
+        await cancelRegistration(id);
+        showToast('报名已取消', 'success');
+        await Promise.all([loadActivities(), loadMyRegistrationsPanel()]);
+    } catch (err) {
+        showToast('无法取消：' + err.message, 'error');
     }
 }
 
@@ -499,19 +597,20 @@ async function loadInventory() {
             return;
         }
 
-        const icons = { '固定资产': '🏸', '消耗品': '🎾', '服装': '🎽', '奖品类': '🏅', '其他': '📦' };
+        const icons = { '固定资产': 'package', '消耗品': 'battery', '服装': 'shirt', '奖品类': 'award', '其他': 'box' };
         listEl.innerHTML = items.map(item =>
             '<div class="inventory-item">' +
-            '<div class="item-info">' +
-            '<span class="item-icon">' + (icons[item.category] || '📦') + '</span>' +
+            '<div class="item-info" style="display:flex; gap:12px; align-items:center;">' +
+            '<span class="item-icon" style="background:var(--bg-color); width:36px; height:36px; display:flex; align-items:center; justify-content:center; border-radius:8px; color:var(--primary-color);"><i data-lucide="' + (icons[item.category] || 'box') + '" style="width:18px;height:18px;"></i></span>' +
             '<div>' +
-            '<div class="item-name">' + escapeHtml(item.name) + '</div>' +
-            '<div class="item-category">' + escapeHtml(item.category || '') + '</div>' +
+            '<div class="item-name" style="font-weight:500;">' + escapeHtml(item.name) + '</div>' +
+            '<div class="item-category" style="font-size:0.85rem; color:var(--text-secondary);">' + escapeHtml(item.category || '') + '</div>' +
             '</div>' +
             '</div>' +
-            '<span class="inventory-item-quantity">' + item.quantity + ' ' + escapeHtml(item.unit || '') + '</span>' +
+            '<span class="inventory-item-quantity" style="font-weight:600;">' + item.quantity + ' ' + escapeHtml(item.unit || '') + '</span>' +
             '</div>'
         ).join('');
+        if(window.lucide) { lucide.createIcons(); }
     } catch (err) {
         listEl.innerHTML = '<div class="error-message">加载失败：' + escapeHtml(err.message) + '</div>';
     }
@@ -554,4 +653,34 @@ function escapeHtml(str) {
 
 function escapeJs(str) {
     return escapeHtml(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+// ==================== 自定义 Toast 通知 ====================
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toastContainer');
+    if (!container) return;
+
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    
+    let icon = 'info';
+    if (type === 'success') icon = 'check-circle';
+    if (type === 'error') icon = 'alert-circle';
+    
+    toast.innerHTML = `<i data-lucide="${icon}" style="width:18px;height:18px;"></i> <span>${escapeHtml(message)}</span>`;
+    container.appendChild(toast);
+    
+    if (window.lucide) {
+        lucide.createIcons({ root: toast });
+    }
+
+    // 自动移除
+    setTimeout(() => {
+        toast.classList.add('fade-out');
+        setTimeout(() => {
+            if (toast.parentNode) {
+                toast.parentNode.removeChild(toast);
+            }
+        }, 300); // 匹配 CSS 动画时长
+    }, 3000);
 }
